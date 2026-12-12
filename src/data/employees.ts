@@ -9,6 +9,7 @@ export const employees: Employee[] = [
     department: 'Engineering',
     designation: 'Senior Product Designer',
     joiningDate: '2021-03-15',
+    status: 'Active',
   },
   {
     id: 'EMP-1002',
@@ -18,6 +19,7 @@ export const employees: Employee[] = [
     department: 'Marketing',
     designation: 'Marketing Manager',
     joiningDate: '2020-07-22',
+    status: 'On Leave',
   },
   {
     id: 'EMP-1003',
@@ -27,6 +29,7 @@ export const employees: Employee[] = [
     department: 'Human Resources',
     designation: 'HR Specialist',
     joiningDate: '2022-01-10',
+    status: 'Active',
   },
   {
     id: 'EMP-1004',
@@ -36,5 +39,6 @@ export const employees: Employee[] = [
     department: 'Finance',
     designation: 'Financial Analyst',
     joiningDate: '2023-06-05',
+    status: 'Inactive',
   },
 ]

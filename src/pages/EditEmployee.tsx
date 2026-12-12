@@ -8,6 +8,8 @@ interface EditEmployeeProps {
   employees: Employee[]
   onUpdate: (employee: Employee) => void
   onCancel: () => void
+  departments?: string[]
+  designations?: string[]
 }
 
 export default function EditEmployee({
@@ -15,6 +17,8 @@ export default function EditEmployee({
   employees,
   onUpdate,
   onCancel,
+  departments,
+  designations,
 }: EditEmployeeProps) {
   const initialValues: EmployeeFormValues = {
     name: employee.name,
@@ -23,6 +27,7 @@ export default function EditEmployee({
     department: employee.department,
     designation: employee.designation,
     joiningDate: employee.joiningDate,
+    status: employee.status,
   }
 
   function handleUpdate(values: EmployeeFormValues) {
@@ -33,15 +38,19 @@ export default function EditEmployee({
   }
 
   return (
-    <section className="mx-auto max-w-3xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Edit Employee</h1>
-        <p className="mt-2 text-sm text-slate-500">
+    <section className="management-page">
+      <div className="page-heading">
+        <div>
+          <h1>Edit Employee</h1>
+          <p>
           Update the details for {employee.name}.
-        </p>
+          </p>
+        </div>
       </div>
       <EmployeeForm
         employees={employees}
+        departments={departments}
+        designations={designations}
         initialValues={initialValues}
         excludeEmployeeId={employee.id}
         submitLabel="Save Changes"

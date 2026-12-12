@@ -1,256 +1,431 @@
-import { useMemo, useState } from 'react'
-import PageHeader from '../components/common/PageHeader'
-import EmployeeTable from '../components/employees/EmployeeTable'
-import { employees } from '../data/employees'
+import { useEffect, useMemo, useState } from 'react'
+import EmployeeTable, { type EmployeeSortKey } from '../components/employees/EmployeeTable'
 import type { Employee } from '../types/employee'
 import type { EmployeeFormValues } from '../components/employees/EmployeeForm'
+import { employees as initialEmployees } from '../data/employees'
+import { CalendarDays, Plus, RotateCcw, Search, UsersRound } from 'lucide-react'
 import AddEmployee from './AddEmployee'
 import EditEmployee from './EditEmployee'
 
-export default function EmployeeList() {
-  const [employeeList, setEmployeeList] = useState<Employee[]>(employees)
+interface EmployeeListProps {
+  globalSearch: string
+  onGlobalSearchChange: (value: string) => void
+}
+
+export default function EmployeeList({ globalSearch, onGlobalSearchChange }: EmployeeListProps) {
+  const [employeeList, setEmployeeList] = useState<Employee[]>(() => {
+    const saved = localStorage.getItem('employeehub-employees')
+    if (!saved) return initialEmployees
+    try {
+      return JSON.parse(saved) as Employee[]
+    } catch {
+      return initialEmployees
+    }
+  })
   const [showAddForm, setShowAddForm] = useState(false)
   const [editingEmployeeId, setEditingEmployeeId] = useState('')
-  const [notice, setNotice] = useState('')
-  const [search, setSearch] = useState('')
-  const [departmentFilter, setDepartmentFilter] = useState('')
+  const [viewingEmployee, setViewingEmployee] = useState<Employee | null>(null)
   const [deletingEmployee, setDeletingEmployee] = useState<Employee | null>(null)
+  const [toast, setToast] = useState('')
+  const [departmentFilter, setDepartmentFilter] = useState('')
+  const [designationFilter, setDesignationFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [sortKey, setSortKey] = useState<EmployeeSortKey>('name')
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
+  const [page, setPage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const departmentsFromStorage = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('employeehub-departments') || '[]') as string[]
+    } catch {
+      return []
+    }
+  }, [])
+  const designationsFromStorage = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('employeehub-designations') || '[]') as string[]
+    } catch {
+      return []
+    }
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem('employeehub-employees', JSON.stringify(employeeList))
+  }, [employeeList])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(''), 3000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   const departments = useMemo(
-    () => Array.from(
-      new Set(employeeList.map((employee) => employee.department)),
-    ).sort(),
-    [employeeList],
+    () => Array.from(new Set([
+      ...departmentsFromStorage,
+      ...employeeList.map((employee) => employee.department),
+    ])).sort(),
+    [departmentsFromStorage, employeeList],
+  )
+  const designations = useMemo(
+    () => Array.from(new Set([
+      ...designationsFromStorage,
+      ...employeeList.map((employee) => employee.designation),
+    ])).sort(),
+    [designationsFromStorage, employeeList],
   )
 
   const filteredEmployees = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase()
-
-    return employeeList.filter((employee) => {
-      const matchesSearch = normalizedSearch.length === 0
-        || [
-          employee.id,
-          employee.name,
-          employee.email,
-          employee.department,
-          employee.designation,
-        ].some((value) => value.toLowerCase().includes(normalizedSearch))
-
-      const matchesDepartment = departmentFilter === ''
-        || employee.department === departmentFilter
-
-      return matchesSearch && matchesDepartment
+    const normalizedSearch = globalSearch.trim().toLowerCase()
+    const filtered = employeeList.filter((employee) => {
+      const matchesSearch = !normalizedSearch
+        || [employee.id, employee.name, employee.email]
+          .some((value) => value.toLowerCase().includes(normalizedSearch))
+      const matchesDepartment = !departmentFilter || employee.department === departmentFilter
+      const matchesDesignation = !designationFilter || employee.designation === designationFilter
+      const matchesStatus = !statusFilter || employee.status === statusFilter
+      return matchesSearch && matchesDepartment && matchesDesignation && matchesStatus
     })
-  }, [employeeList, search, departmentFilter])
+
+    return [...filtered].sort((first, second) => {
+      const firstValue = sortKey === 'id'
+        ? first.id
+        : sortKey === 'joiningDate'
+          ? first.joiningDate
+          : first[sortKey]
+      const secondValue = sortKey === 'id'
+        ? second.id
+        : sortKey === 'joiningDate'
+          ? second.joiningDate
+          : second[sortKey]
+      const comparison = String(firstValue).localeCompare(String(secondValue), undefined, { numeric: true })
+      return sortDirection === 'asc' ? comparison : -comparison
+    })
+  }, [employeeList, globalSearch, departmentFilter, designationFilter, statusFilter, sortKey, sortDirection])
+
+  const pageSize = 5
+  const totalPages = Math.max(1, Math.ceil(filteredEmployees.length / pageSize))
+  const effectivePage = Math.min(page, totalPages)
+  const paginatedEmployees = filteredEmployees.slice((effectivePage - 1) * pageSize, effectivePage * pageSize)
+  const activeCount = employeeList.filter((employee) => employee.status === 'Active').length
+  const onLeaveCount = employeeList.filter((employee) => employee.status === 'On Leave').length
+
+  function handleSort(key: EmployeeSortKey) {
+    if (sortKey === key) {
+      setSortDirection((current) => current === 'asc' ? 'desc' : 'asc')
+    } else {
+      setSortKey(key)
+      setSortDirection('asc')
+    }
+  }
 
   function handleAddEmployee(values: EmployeeFormValues) {
     const highestId = employeeList.reduce((highest, employee) => {
       const number = Number(employee.id.replace(/\D/g, ''))
       return Number.isNaN(number) ? highest : Math.max(highest, number)
     }, 1000)
-
-    const newEmployee: Employee = {
-      id: `EMP-${highestId + 1}`,
-      ...values,
-    }
-
+    const newEmployee: Employee = { id: `EMP-${highestId + 1}`, ...values }
     setEmployeeList((current) => [...current, newEmployee])
     setShowAddForm(false)
-    setNotice(`${newEmployee.name} was added successfully.`)
-  }
-
-  function handleEditEmployee(employee: Employee) {
-    setNotice('')
-    setEditingEmployeeId(employee.id)
+    setToast(`${newEmployee.name} was added successfully.`)
   }
 
   function handleUpdateEmployee(updatedEmployee: Employee) {
     setEmployeeList((current) =>
-      current.map((employee) =>
-        employee.id === updatedEmployee.id ? updatedEmployee : employee,
-      ),
+      current.map((employee) => employee.id === updatedEmployee.id ? updatedEmployee : employee),
     )
     setEditingEmployeeId('')
-    setNotice(`${updatedEmployee.name} was updated successfully.`)
-  }
-
-  function handleDeleteEmployee(employee: Employee) {
-    setDeletingEmployee(employee)
+    setToast(`${updatedEmployee.name} was updated successfully.`)
   }
 
   function confirmDeleteEmployee() {
-    if (!deletingEmployee) {
-      return
-    }
-
-    setEmployeeList((current) =>
-      current.filter((currentEmployee) => currentEmployee.id !== deletingEmployee.id),
-    )
-    setNotice(`${deletingEmployee.name} was deleted successfully.`)
+    if (!deletingEmployee) return
+    setEmployeeList((current) => current.filter((employee) => employee.id !== deletingEmployee.id))
+    setToast(`${deletingEmployee.name} was deleted successfully.`)
     setDeletingEmployee(null)
   }
 
-  const editingEmployee = employeeList.find(
-    (employee) => employee.id === editingEmployeeId,
-  )
+  function resetFilters() {
+    onGlobalSearchChange('')
+    setDepartmentFilter('')
+    setDesignationFilter('')
+    setStatusFilter('')
+    setPage(1)
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((selectedId) => selectedId !== id) : [...current, id],
+    )
+  }
+
+  function toggleAllVisible(ids: string[]) {
+    const allSelected = ids.length > 0 && ids.every((id) => selectedIds.includes(id))
+    setSelectedIds((current) =>
+      allSelected
+        ? current.filter((id) => !ids.includes(id))
+        : Array.from(new Set([...current, ...ids])),
+    )
+  }
+
+  function handleBulkAction(action: 'delete' | 'active' | 'inactive') {
+    if (selectedIds.length === 0) {
+      setToast('Select at least one employee first.')
+      return
+    }
+    if (action === 'delete') {
+      setEmployeeList((current) => current.filter((employee) => !selectedIds.includes(employee.id)))
+      setToast(`${selectedIds.length} employee(s) deleted successfully.`)
+    } else {
+      const status = action === 'active' ? 'Active' : 'Inactive'
+      setEmployeeList((current) => current.map((employee) =>
+        selectedIds.includes(employee.id) ? { ...employee, status } : employee,
+      ))
+      setToast(`${selectedIds.length} employee(s) marked ${status}.`)
+    }
+    setSelectedIds([])
+  }
+
+  function exportEmployees() {
+    const rows = filteredEmployees
+    const csvRows = [
+      ['Employee ID', 'Name', 'Email', 'Department', 'Designation', 'Status', 'Joining Date'],
+      ...rows.map((employee) => [
+        employee.id,
+        employee.name,
+        employee.email,
+        employee.department,
+        employee.designation,
+        employee.status,
+        employee.joiningDate,
+      ]),
+    ]
+    const csv = csvRows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'employees.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+    setToast('Employee export downloaded.')
+  }
+
+  const editingEmployee = employeeList.find((employee) => employee.id === editingEmployeeId)
 
   if (editingEmployee) {
     return (
       <EditEmployee
         employee={editingEmployee}
         employees={employeeList}
+        departments={departmentsFromStorage}
+        designations={designationsFromStorage}
         onUpdate={handleUpdateEmployee}
         onCancel={() => setEditingEmployeeId('')}
       />
     )
   }
 
-  if (showAddForm) {
-    return (
-      <AddEmployee
-        employees={employeeList}
-        onAdd={handleAddEmployee}
-        onCancel={() => setShowAddForm(false)}
-      />
-    )
-  }
-
   return (
     <>
-      <section>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <PageHeader
-          title="Employees"
-          description="Manage employee records and team information."
-        />
-        <button
-          type="button"
-          onClick={() => {
-            setNotice('')
-            setShowAddForm(true)
-          }}
-          className="h-10 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700"
-        >
-          Add Employee
-        </button>
-      </div>
+      <section className="management-page">
+        <div className="page-heading">
+          <div>
+            <h1>Employee Management</h1>
+            <p>Manage your team members efficiently.</p>
+          </div>
+          <button type="button" className="primary-button" onClick={() => setShowAddForm(true)}>
+            <Plus size={16} aria-hidden="true" /> Add Employee
+          </button>
+        </div>
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-slate-500">
-          Showing <strong className="text-slate-800">{filteredEmployees.length}</strong> of{' '}
-          <strong className="text-slate-800">{employeeList.length}</strong> employees
-        </p>
+        <div className="summary-grid">
+          <button type="button" className="stat-card" onClick={() => resetFilters()}>
+            <span className="stat-icon stat-icon-purple" aria-hidden="true"><UsersRound size={18} /></span>
+            <span className="stat-copy">
+              <span>Total Employees</span>
+              <strong>{employeeList.length}</strong>
+              <small>Registered employees</small>
+            </span>
+            <span className="mini-chart mini-chart-purple" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+          </button>
+          <button type="button" className="stat-card" onClick={() => { setDepartmentFilter(''); setDesignationFilter(''); setStatusFilter('Active'); setPage(1) }}>
+            <span className="stat-icon stat-icon-green" aria-hidden="true">✓</span>
+            <span className="stat-copy">
+              <span>Active Employees</span>
+              <strong>{activeCount}</strong>
+              <small>Currently working</small>
+            </span>
+            <span className="mini-chart mini-chart-green" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+          </button>
+          <button type="button" className="stat-card" onClick={() => { setDepartmentFilter(''); setDesignationFilter(''); setStatusFilter('On Leave'); setPage(1) }}>
+            <span className="stat-icon stat-icon-orange" aria-hidden="true"><CalendarDays size={18} /></span>
+            <span className="stat-copy">
+              <span>On Leave</span>
+              <strong>{onLeaveCount}</strong>
+              <small>Currently on leave</small>
+            </span>
+            <span className="mini-chart mini-chart-orange" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+          </button>
+          <button type="button" className="stat-card" onClick={() => resetFilters()}>
+            <span className="stat-icon stat-icon-blue" aria-hidden="true">▦</span>
+            <span className="stat-copy">
+              <span>Departments</span>
+              <strong>{departments.length}</strong>
+              <small>Across the company</small>
+            </span>
+            <span className="mini-bars" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+          </button>
+        </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search employees..."
-            aria-label="Search employees"
-            className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 sm:w-56"
-          />
-          <select
-            value={departmentFilter}
-            onChange={(event) => setDepartmentFilter(event.target.value)}
-            aria-label="Filter by department"
-            className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 sm:w-48"
-          >
-            <option value="">All departments</option>
-            {departments.map((department) => (
-              <option key={department} value={department}>
-                {department}
-              </option>
-            ))}
-          </select>
-          {(search || departmentFilter) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('')
-                setDepartmentFilter('')
-              }}
-              className="h-10 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
-            >
-              Clear
+        <div className="filter-card">
+          <div className="filter-grid">
+            <label>
+              <span>Department</span>
+              <select value={departmentFilter} onChange={(event) => {
+                setDepartmentFilter(event.target.value)
+                setPage(1)
+              }}>
+                <option value="">All departments</option>
+                {departments.map((department) => <option key={department}>{department}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>Designation</span>
+              <select value={designationFilter} onChange={(event) => {
+                setDesignationFilter(event.target.value)
+                setPage(1)
+              }}>
+                <option value="">All designations</option>
+                {designations.map((designation) => <option key={designation}>{designation}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>Status</span>
+              <select value={statusFilter} onChange={(event) => {
+                setStatusFilter(event.target.value)
+                setPage(1)
+              }}>
+                <option value="">All statuses</option>
+                <option>Active</option>
+                <option>Inactive</option>
+                <option>On Leave</option>
+              </select>
+            </label>
+            <button type="button" className="search-button tooltip" data-tooltip="Search Employees" onClick={() => setPage(1)}>
+              <Search size={16} aria-hidden="true" /> Search
             </button>
+            <button type="button" className="reset-button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
+          </div>
+          {(departmentFilter || designationFilter || statusFilter) && (
+            <div className="filter-chips">
+              {departmentFilter && (
+                <button type="button" onClick={() => setDepartmentFilter('')}>{departmentFilter} <span>×</span></button>
+              )}
+              {designationFilter && (
+                <button type="button" onClick={() => setDesignationFilter('')}>{designationFilter} <span>×</span></button>
+              )}
+              {statusFilter && (
+                <button type="button" onClick={() => setStatusFilter('')}>{statusFilter} <span>×</span></button>
+              )}
+              <button type="button" className="clear-all" onClick={resetFilters}>Clear all</button>
+              <p>Showing {filteredEmployees.length} of {employeeList.length} employees</p>
+            </div>
           )}
         </div>
-      </div>
 
-      {notice && (
-        <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-          {notice}
+        <div className="table-card">
+          <EmployeeTable
+            employees={paginatedEmployees}
+            totalEmployees={filteredEmployees.length}
+            page={effectivePage}
+            pageSize={pageSize}
+            sortKey={sortKey}
+            sortDirection={sortDirection}
+            onSort={handleSort}
+            onPageChange={setPage}
+            onView={setViewingEmployee}
+            onEdit={(employee) => setEditingEmployeeId(employee.id)}
+            onDelete={setDeletingEmployee}
+            selectedIds={selectedIds}
+            onToggleSelected={toggleSelected}
+            onToggleAll={toggleAllVisible}
+            onBulkAction={handleBulkAction}
+            onExport={exportEmployees}
+          />
+        </div>
+      </section>
+
+      {showAddForm && (
+        <div className="modal-overlay drawer-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setShowAddForm(false)}>
+          <div className="employee-drawer" role="dialog" aria-modal="true" aria-labelledby="add-employee-title">
+            <div className="drawer-header">
+              <div>
+                <h2 id="add-employee-title">Add Employee</h2>
+                <p>Enter employee details to add a new record.</p>
+              </div>
+              <button type="button" onClick={() => setShowAddForm(false)} aria-label="Close">×</button>
+            </div>
+            <AddEmployee
+              employees={employeeList}
+              departments={departmentsFromStorage}
+              designations={designationsFromStorage}
+              onAdd={handleAddEmployee}
+              onCancel={() => setShowAddForm(false)}
+            />
+          </div>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <EmployeeTable
-          employees={filteredEmployees}
-          onEdit={handleEditEmployee}
-          onDelete={handleDeleteEmployee}
-        />
-      </div>
-      </section>
-
-      {deletingEmployee && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4 backdrop-blur-[1px]"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setDeletingEmployee(null)
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-dialog-title"
-            aria-describedby="delete-dialog-description"
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-full bg-red-100 text-red-600">
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className="h-5 w-5"
-              >
-                <path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 10v6M14 10v6" />
-              </svg>
+      {viewingEmployee && (
+        <div className="modal-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setViewingEmployee(null)}>
+          <div className="modal-card details-modal" role="dialog" aria-modal="true" aria-labelledby="view-title">
+            <div className="modal-header">
+              <h2 id="view-title">Employee Details</h2>
+              <button type="button" onClick={() => setViewingEmployee(null)} aria-label="Close">×</button>
             </div>
-
-            <h2 id="delete-dialog-title" className="text-lg font-bold text-slate-900">
-              Delete employee
-            </h2>
-            <p id="delete-dialog-description" className="mt-2 text-sm leading-6 text-slate-600">
-              Are you sure you want to delete <strong className="text-slate-900">{deletingEmployee.name}</strong>?
-              This action cannot be undone.
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setDeletingEmployee(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteEmployee}
-                className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700"
-              >
-                Delete Employee
-              </button>
+            <div className="profile-summary">
+              <span className="profile-large-avatar">
+                {viewingEmployee.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}
+              </span>
+              <div>
+                <h3>{viewingEmployee.name}</h3>
+                <p>{viewingEmployee.designation}</p>
+              </div>
+            </div>
+            <dl className="details-grid">
+              <div><dt>Employee ID</dt><dd>{viewingEmployee.id}</dd></div>
+              <div><dt>Email</dt><dd>{viewingEmployee.email}</dd></div>
+              <div><dt>Phone</dt><dd>{viewingEmployee.phone || 'Not provided'}</dd></div>
+              <div><dt>Department</dt><dd>{viewingEmployee.department}</dd></div>
+              <div><dt>Designation</dt><dd>{viewingEmployee.designation}</dd></div>
+              <div><dt>Status</dt><dd><span className={`status-badge status-${viewingEmployee.status.toLowerCase().replace(' ', '-')}`}>{viewingEmployee.status}</span></dd></div>
+              <div><dt>Joining Date</dt><dd>{new Date(`${viewingEmployee.joiningDate}T00:00:00`).toLocaleDateString()}</dd></div>
+            </dl>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setViewingEmployee(null)}>Close</button>
+              <button type="button" className="primary-button" onClick={() => {
+                setEditingEmployeeId(viewingEmployee.id)
+                setViewingEmployee(null)
+              }}>Edit Employee</button>
             </div>
           </div>
         </div>
       )}
+
+      {deletingEmployee && (
+        <div className="modal-overlay" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDeletingEmployee(null)}>
+          <div className="modal-card delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+            <div className="delete-icon" aria-hidden="true">⌫</div>
+            <h2 id="delete-title">Delete employee</h2>
+            <p>Are you sure you want to delete <strong>{deletingEmployee.name}</strong>? This action cannot be undone.</p>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" autoFocus onClick={() => setDeletingEmployee(null)}>Cancel</button>
+              <button type="button" className="danger-button" onClick={confirmDeleteEmployee}>Delete Employee</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast" role="status"><span>✓</span>{toast}</div>}
     </>
   )
 }

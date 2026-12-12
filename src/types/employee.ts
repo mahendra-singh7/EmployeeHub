@@ -6,4 +6,5 @@ export interface Employee {
   department: string
   designation: string
   joiningDate: string
+  status: 'Active' | 'Inactive' | 'On Leave'
 }

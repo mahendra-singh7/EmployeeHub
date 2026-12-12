@@ -7,23 +7,23 @@ interface AddEmployeeProps {
   employees: Employee[]
   onAdd: (employee: EmployeeFormValues) => void
   onCancel: () => void
+  departments?: string[]
+  designations?: string[]
 }
 
 export default function AddEmployee({
   employees,
   onAdd,
   onCancel,
+  departments,
+  designations,
 }: AddEmployeeProps) {
   return (
-    <section className="mx-auto max-w-3xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Add Employee</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          Enter employee details to add a new record.
-        </p>
-      </div>
+    <section>
       <EmployeeForm
         employees={employees}
+        departments={departments}
+        designations={designations}
         submitLabel="Save Employee"
         onSubmit={onAdd}
         onCancel={onCancel}

@@ -8,6 +8,8 @@ interface EmployeeFormProps {
   initialValues?: EmployeeFormValues
   submitLabel?: string
   excludeEmployeeId?: string
+  departments?: string[]
+  designations?: string[]
   onSubmit: (values: EmployeeFormValues) => void
   onCancel: () => void
 }
@@ -19,6 +21,7 @@ const emptyValues: EmployeeFormValues = {
   department: '',
   designation: '',
   joiningDate: '',
+  status: 'Active',
 }
 
 export default function EmployeeForm({
@@ -26,6 +29,8 @@ export default function EmployeeForm({
   initialValues = emptyValues,
   submitLabel = 'Save Employee',
   excludeEmployeeId,
+  departments = ['Engineering', 'Marketing', 'Human Resources', 'Finance', 'Sales'],
+  designations = [],
   onSubmit,
   onCancel,
 }: EmployeeFormProps) {
@@ -46,6 +51,7 @@ export default function EmployeeForm({
     const department = form.department.trim()
     const designation = form.designation.trim()
     const joiningDate = form.joiningDate
+    const status = form.status
 
     if (name.length < 2) {
       setError('Name must contain at least 2 characters.')
@@ -93,30 +99,31 @@ export default function EmployeeForm({
       department,
       designation,
       joiningDate,
+      status,
     })
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <form onSubmit={handleSubmit} className="form-card">
       {error && (
-        <div role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+        <div role="alert" className="form-error">
           {error}
         </div>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <label className="text-sm font-semibold text-slate-700">
+      <div className="form-grid">
+        <label className="form-field">
           Name
           <input
             required
             value={form.name}
             onChange={(event) => updateField('name', event.target.value)}
             placeholder="Enter full name"
-            className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="form-control"
           />
         </label>
 
-        <label className="text-sm font-semibold text-slate-700">
+        <label className="form-field">
           Email
           <input
             required
@@ -124,62 +131,78 @@ export default function EmployeeForm({
             value={form.email}
             onChange={(event) => updateField('email', event.target.value)}
             placeholder="employee@company.com"
-            className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="form-control"
           />
         </label>
 
-        <label className="text-sm font-semibold text-slate-700">
+        <label className="form-field">
           Phone
           <input
             type="tel"
             value={form.phone}
             onChange={(event) => updateField('phone', event.target.value)}
             placeholder="+1 (555) 000-0000"
-            className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="form-control"
           />
         </label>
 
-        <label className="text-sm font-semibold text-slate-700">
+        <label className="form-field">
           Department
           <select
             required
             value={form.department}
             onChange={(event) => updateField('department', event.target.value)}
-            className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="form-control"
           >
             <option value="">Select department</option>
-            <option value="Engineering">Engineering</option>
-            <option value="Marketing">Marketing</option>
-            <option value="Human Resources">Human Resources</option>
-            <option value="Finance">Finance</option>
-            <option value="Sales">Sales</option>
+            {departments.map((department) => (
+              <option key={department} value={department}>{department}</option>
+            ))}
           </select>
         </label>
 
-        <label className="text-sm font-semibold text-slate-700">
+        <label className="form-field">
           Designation
-          <input
+          <select
             required
             value={form.designation}
             onChange={(event) => updateField('designation', event.target.value)}
-            placeholder="Enter designation"
-            className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-          />
+            className="form-control"
+          >
+            <option value="">Select designation</option>
+            {designations.map((designation) => (
+              <option key={designation} value={designation}>{designation}</option>
+            ))}
+          </select>
         </label>
 
-        <label className="text-sm font-semibold text-slate-700">
+        <label className="form-field">
           Joining Date
           <input
             required
             type="date"
             value={form.joiningDate}
             onChange={(event) => updateField('joiningDate', event.target.value)}
-            className="mt-2 h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="form-control"
           />
+        </label>
+
+        <label className="form-field">
+          Employment Status
+          <select
+            required
+            value={form.status}
+            onChange={(event) => updateField('status', event.target.value)}
+            className="form-control"
+          >
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+            <option value="On Leave">On Leave</option>
+          </select>
         </label>
       </div>
 
-      <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-5">
+      <div className="form-actions">
         <button
           type="button"
           onClick={onCancel}
