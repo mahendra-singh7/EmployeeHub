@@ -69,7 +69,7 @@ export default function EmployeeTable({
   const allVisibleSelected = employees.length > 0 && employees.every((employee) => selectedIds.includes(employee.id))
 
   return (
-    <>
+    <div className="employee-table-content">
       <div className="employee-table-wrap">
         <table className="employee-table">
           <thead>
@@ -221,6 +221,6 @@ export default function EmployeeTable({
           <button type="button" onClick={() => onPageChange(page + 1)} disabled={page === totalPages} aria-label="Next page">›</button>
         </div>
       </div>
-    </>
+    </div>
   )
 }

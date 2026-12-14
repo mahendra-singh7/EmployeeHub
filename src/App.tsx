@@ -102,6 +102,43 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleShortcut)
   }, [])
 
+  useEffect(() => {
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+
+      if (managementDeleting) {
+        setManagementDeleting(null)
+      } else if (managementViewing) {
+        setManagementViewing(null)
+      } else if (managementModalOpen) {
+        setManagementModalOpen(false)
+        setManagementError('')
+        setManagementEditing(null)
+      } else if (mobileMenuOpen) {
+        setMobileMenuOpen(false)
+      } else {
+        return
+      }
+
+      event.preventDefault()
+    }
+
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [managementDeleting, managementViewing, managementModalOpen, mobileMenuOpen])
+
+  useEffect(() => {
+    const shouldLockScroll = mobileMenuOpen
+      || managementModalOpen
+      || Boolean(managementViewing)
+      || Boolean(managementDeleting)
+
+    document.body.style.overflow = shouldLockScroll ? 'hidden' : ''
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [mobileMenuOpen, managementModalOpen, managementViewing, managementDeleting])
+
   function navigate(page: ActiveNav) {
     setActiveNav(page)
     setGlobalSearch('')
@@ -230,6 +267,7 @@ export default function App() {
               data-tooltip="Open Navigation"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation"
+              aria-expanded={mobileMenuOpen}
             >
               <Menu size={19} />
             </button>

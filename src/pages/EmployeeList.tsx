@@ -65,6 +65,17 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
   }, [toast])
 
   useEffect(() => {
+    const shouldLockScroll = showAddForm
+      || Boolean(viewingEmployee)
+      || Boolean(deletingEmployee)
+
+    document.body.style.overflow = shouldLockScroll ? 'hidden' : ''
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [showAddForm, viewingEmployee, deletingEmployee])
+
+  useEffect(() => {
     function updatePageSize() {
       const availableHeight = window.innerHeight - 380
       setPageSize(Math.max(3, Math.min(10, Math.floor(availableHeight / 72))))
@@ -282,7 +293,7 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
 
   return (
     <>
-      <section className="management-page">
+      <section className="management-page employee-management-page">
         <div className="page-heading">
           <div>
             <h1>Employee Management</h1>
