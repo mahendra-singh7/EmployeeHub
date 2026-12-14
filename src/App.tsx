@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   BriefcaseBusiness,
@@ -31,9 +31,6 @@ export default function App() {
     const saved = localStorage.getItem('employeehub-font-size')
     return saved === 'small' || saved === 'large' ? saved : 'medium'
   })
-  const [compactTables, setCompactTables] = useState(
-    () => localStorage.getItem('employeehub-compact-tables') === 'true',
-  )
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem('employeehub-sidebar-collapsed') === 'true',
   )
@@ -62,6 +59,15 @@ export default function App() {
   const [managementEditing, setManagementEditing] = useState<string | null>(null)
   const [managementViewing, setManagementViewing] = useState<string | null>(null)
   const [managementDeleting, setManagementDeleting] = useState<string | null>(null)
+  const normalizedGlobalSearch = globalSearch.trim().toLowerCase()
+  const filteredDepartments = useMemo(
+    () => departments.filter((department) => department.toLowerCase().includes(normalizedGlobalSearch)),
+    [departments, normalizedGlobalSearch],
+  )
+  const filteredDesignations = useMemo(
+    () => designations.filter((designation) => designation.toLowerCase().includes(normalizedGlobalSearch)),
+    [designations, normalizedGlobalSearch],
+  )
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -76,11 +82,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('employeehub-sidebar-collapsed', String(sidebarCollapsed))
   }, [sidebarCollapsed])
-
-  useEffect(() => {
-    document.documentElement.dataset.compactTables = String(compactTables)
-    localStorage.setItem('employeehub-compact-tables', String(compactTables))
-  }, [compactTables])
 
   useEffect(() => {
     localStorage.setItem('employeehub-departments', JSON.stringify(departments))
@@ -103,6 +104,7 @@ export default function App() {
 
   function navigate(page: ActiveNav) {
     setActiveNav(page)
+    setGlobalSearch('')
     setMobileMenuOpen(false)
   }
 
@@ -112,12 +114,6 @@ export default function App() {
     } else {
       setSidebarCollapsed((current) => !current)
     }
-  }
-
-  function resetPreferences() {
-    setTheme('light')
-    setFontSize('medium')
-    setCompactTables(false)
   }
 
   const navItems: Array<{
@@ -237,15 +233,33 @@ export default function App() {
             >
               <Menu size={19} />
             </button>
-            {activeNav === 'employees' && (
-              <label className="global-search tooltip" data-tooltip="Search Employees">
+            {(activeNav === 'employees' || activeNav === 'departments' || activeNav === 'designations') && (
+              <label className="global-search tooltip" data-tooltip={
+                activeNav === 'employees'
+                  ? 'Search Employees'
+                  : activeNav === 'departments'
+                    ? 'Search Departments'
+                    : 'Search Designations'
+              }>
                 <Search size={17} />
                 <input
                   type="search"
                   value={globalSearch}
                   onChange={(event) => setGlobalSearch(event.target.value)}
-                  placeholder="Search employees..."
-                  aria-label="Search employee name, ID or email"
+                  placeholder={
+                    activeNav === 'employees'
+                      ? 'Search employees...'
+                      : activeNav === 'departments'
+                        ? 'Search departments...'
+                        : 'Search designations...'
+                  }
+                  aria-label={
+                    activeNav === 'employees'
+                      ? 'Search employees'
+                      : activeNav === 'departments'
+                        ? 'Search departments'
+                        : 'Search designations'
+                  }
                 />
                 <kbd>Ctrl + K</kbd>
               </label>
@@ -298,7 +312,7 @@ export default function App() {
               </div>
               <ManagementList
                 title="Departments"
-                items={departments}
+                items={filteredDepartments}
                 icon={<Building2 size={18} />}
                 onView={setManagementViewing}
                 onEdit={(value) => {
@@ -327,7 +341,7 @@ export default function App() {
               </div>
               <ManagementList
                 title="Designations"
-                items={designations}
+                items={filteredDesignations}
                 icon={<BriefcaseBusiness size={18} />}
                 onView={setManagementViewing}
                 onEdit={(value) => {
@@ -377,14 +391,6 @@ export default function App() {
                   </div>
                 </div>
 
-                <div id="settings-preferences" className="settings-card settings-card-column">
-                  <div><h2>Preferences</h2><p>Basic display preferences for your workspace.</p></div>
-                  <label className="preference-row">
-                    <span><strong>Compact employee table</strong><small>Reduce row spacing in the employee table.</small></span>
-                    <input type="checkbox" checked={compactTables} onChange={(event) => setCompactTables(event.target.checked)} />
-                  </label>
-                  <button type="button" className="secondary-button" onClick={resetPreferences}>Reset preferences</button>
-                </div>
               </div>
             </section>
           )}
@@ -497,75 +503,75 @@ export default function App() {
             </label>
             {managementError && <div className="form-error" role="alert">{managementError}</div>}
             <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => {
-                setManagementModalOpen(false)
-                setManagementError('')
-                setManagementEditing(null)
-              }}>Cancel</button>
+              {managementEditing && (
+                <button type="button" className="secondary-button" onClick={() => {
+                  setManagementModalOpen(false)
+                  setManagementError('')
+                  setManagementEditing(null)
+                }}>Cancel</button>
+              )}
               <button type="submit" className="primary-button">
-                {managementEditing ? 'Save Changes' : (
-                  <>
-                    <Plus size={16} /> Save {activeNav === 'departments' ? 'Department' : 'Designation'}
-                  </>
-                )}
-
-                {managementViewing && (
-                  <div
-                    className="modal-overlay"
-                    role="presentation"
-                    onMouseDown={(event) => event.target === event.currentTarget && setManagementViewing(null)}
-                  >
-                    <div className="modal-card management-modal" role="dialog" aria-modal="true" aria-labelledby="management-view-title">
-                      <div className="modal-header">
-                        <div>
-                          <h2 id="management-view-title">
-                            {activeNav === 'departments' ? 'Department Details' : 'Designation Details'}
-                          </h2>
-                        </div>
-                        <button type="button" onClick={() => setManagementViewing(null)} aria-label="Close">×</button>
-                      </div>
-                      <div className="management-view-name">
-                        {activeNav === 'departments' ? <Building2 size={20} /> : <BriefcaseBusiness size={20} />}
-                        <strong>{managementViewing}</strong>
-                      </div>
-                      <div className="modal-actions">
-                        <button type="button" className="secondary-button" onClick={() => setManagementViewing(null)}>Close</button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {managementDeleting && (
-                  <div
-                    className="modal-overlay"
-                    role="presentation"
-                    onMouseDown={(event) => event.target === event.currentTarget && setManagementDeleting(null)}
-                  >
-                    <div className="modal-card delete-modal" role="dialog" aria-modal="true" aria-labelledby="management-delete-title">
-                      <div className="delete-icon" aria-hidden="true"><Trash2 size={18} /></div>
-                      <h2 id="management-delete-title">
-                        Delete {activeNav === 'departments' ? 'Department' : 'Designation'}
-                      </h2>
-                      <p>
-                        Are you sure you want to delete <strong>{managementDeleting}</strong>? This action cannot be undone.
-                      </p>
-                      <div className="modal-actions">
-                        <button type="button" className="secondary-button" onClick={() => setManagementDeleting(null)}>Cancel</button>
-                        <button type="button" className="danger-button" onClick={() => {
-                          if (activeNav === 'departments') {
-                            setDepartments((current) => current.filter((item) => item !== managementDeleting))
-                          } else {
-                            setDesignations((current) => current.filter((item) => item !== managementDeleting))
-                          }
-                          setManagementDeleting(null)
-                        }}>Delete</button>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                {managementEditing
+                  ? 'Save Changes'
+                  : `Save ${activeNav === 'departments' ? 'Department' : 'Designation'}`}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {managementViewing && (
+        <div
+          className="modal-overlay"
+          role="presentation"
+          onMouseDown={(event) => event.target === event.currentTarget && setManagementViewing(null)}
+        >
+          <div className="modal-card management-modal" role="dialog" aria-modal="true" aria-labelledby="management-view-title">
+            <div className="modal-header">
+              <div>
+                <h2 id="management-view-title">
+                  {activeNav === 'departments' ? 'Department Details' : 'Designation Details'}
+                </h2>
+              </div>
+              <button type="button" onClick={() => setManagementViewing(null)} aria-label="Close">×</button>
+            </div>
+            <div className="management-view-name">
+              {activeNav === 'departments' ? <Building2 size={20} /> : <BriefcaseBusiness size={20} />}
+              <strong>{managementViewing}</strong>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setManagementViewing(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {managementDeleting && (
+        <div
+          className="modal-overlay"
+          role="presentation"
+          onMouseDown={(event) => event.target === event.currentTarget && setManagementDeleting(null)}
+        >
+          <div className="modal-card delete-modal" role="dialog" aria-modal="true" aria-labelledby="management-delete-title">
+            <div className="delete-icon" aria-hidden="true"><Trash2 size={18} /></div>
+            <h2 id="management-delete-title">
+              Delete {activeNav === 'departments' ? 'Department' : 'Designation'}
+            </h2>
+            <p>
+              Are you sure you want to delete <strong>{managementDeleting}</strong>? This action cannot be undone.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="secondary-button" onClick={() => setManagementDeleting(null)}>Cancel</button>
+              <button type="button" className="danger-button" onClick={() => {
+                if (activeNav === 'departments') {
+                  setDepartments((current) => current.filter((item) => item !== managementDeleting))
+                } else {
+                  setDesignations((current) => current.filter((item) => item !== managementDeleting))
+                }
+                setManagementDeleting(null)
+              }}>Delete</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

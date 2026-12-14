@@ -63,7 +63,7 @@ export default function EmployeeForm({
     }
     if (phone) {
       const digits = phone.replace(/\D/g, '')
-      if (!/^[+\d][\d\s().-]*$/.test(phone) || digits.length < 7 || digits.length > 15) {
+      if (!/^\+?[0-9][0-9\s().-]*$/.test(phone) || digits.length < 7 || digits.length > 15) {
         setError('Enter a valid phone number with 7 to 15 digits.')
         return
       }
@@ -139,6 +139,10 @@ export default function EmployeeForm({
           Phone
           <input
             type="tel"
+            inputMode="tel"
+            pattern="\+?[0-9][0-9\s().-]*"
+            maxLength={25}
+            title="Enter 7 to 15 digits; letters are not allowed"
             value={form.phone}
             onChange={(event) => updateField('phone', event.target.value)}
             placeholder="+1 (555) 000-0000"

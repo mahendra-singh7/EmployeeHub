@@ -3,7 +3,7 @@ import EmployeeTable, { type EmployeeSortKey } from '../components/employees/Emp
 import type { Employee } from '../types/employee'
 import type { EmployeeFormValues } from '../components/employees/EmployeeForm'
 import { employees as initialEmployees } from '../data/employees'
-import { CalendarDays, Plus, RotateCcw, Search, UsersRound } from 'lucide-react'
+import { CalendarDays, Plus, RotateCcw, UsersRound } from 'lucide-react'
 import AddEmployee from './AddEmployee'
 import EditEmployee from './EditEmployee'
 
@@ -34,6 +34,11 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
   const [page, setPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [pageSize, setPageSize] = useState(() => {
+    if (typeof window === 'undefined') return 5
+    const availableHeight = window.innerHeight - 380
+    return Math.max(3, Math.min(10, Math.floor(availableHeight / 72)))
+  })
   const departmentsFromStorage = useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem('employeehub-departments') || '[]') as string[]
@@ -59,6 +64,40 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
     return () => window.clearTimeout(timer)
   }, [toast])
 
+  useEffect(() => {
+    function updatePageSize() {
+      const availableHeight = window.innerHeight - 380
+      setPageSize(Math.max(3, Math.min(10, Math.floor(availableHeight / 72))))
+      setPage(1)
+    }
+
+    window.addEventListener('resize', updatePageSize)
+    return () => window.removeEventListener('resize', updatePageSize)
+  }, [])
+
+  useEffect(() => {
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+
+      if (deletingEmployee) {
+        setDeletingEmployee(null)
+      } else if (viewingEmployee) {
+        setViewingEmployee(null)
+      } else if (showAddForm) {
+        setShowAddForm(false)
+      } else if (editingEmployeeId) {
+        setEditingEmployeeId('')
+      } else {
+        return
+      }
+
+      event.preventDefault()
+    }
+
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [deletingEmployee, viewingEmployee, showAddForm, editingEmployeeId])
+
   const departments = useMemo(
     () => Array.from(new Set([
       ...departmentsFromStorage,
@@ -78,7 +117,16 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
     const normalizedSearch = globalSearch.trim().toLowerCase()
     const filtered = employeeList.filter((employee) => {
       const matchesSearch = !normalizedSearch
-        || [employee.id, employee.name, employee.email]
+        || [
+          employee.id,
+          employee.name,
+          employee.email,
+          employee.phone,
+          employee.department,
+          employee.designation,
+          employee.status,
+          employee.joiningDate,
+        ]
           .some((value) => value.toLowerCase().includes(normalizedSearch))
       const matchesDepartment = !departmentFilter || employee.department === departmentFilter
       const matchesDesignation = !designationFilter || employee.designation === designationFilter
@@ -102,7 +150,6 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
     })
   }, [employeeList, globalSearch, departmentFilter, designationFilter, statusFilter, sortKey, sortDirection])
 
-  const pageSize = 5
   const totalPages = Math.max(1, Math.ceil(filteredEmployees.length / pageSize))
   const effectivePage = Math.min(page, totalPages)
   const paginatedEmployees = filteredEmployees.slice((effectivePage - 1) * pageSize, effectivePage * pageSize)
@@ -124,7 +171,14 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
       return Number.isNaN(number) ? highest : Math.max(highest, number)
     }, 1000)
     const newEmployee: Employee = { id: `EMP-${highestId + 1}`, ...values }
-    setEmployeeList((current) => [...current, newEmployee])
+    setEmployeeList((current) => [newEmployee, ...current])
+    onGlobalSearchChange('')
+    setDepartmentFilter('')
+    setDesignationFilter('')
+    setStatusFilter('')
+    setSortKey('id')
+    setSortDirection('desc')
+    setPage(1)
     setShowAddForm(false)
     setToast(`${newEmployee.name} was added successfully.`)
   }
@@ -149,6 +203,8 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
     setDepartmentFilter('')
     setDesignationFilter('')
     setStatusFilter('')
+    setSortKey('name')
+    setSortDirection('asc')
     setPage(1)
   }
 
@@ -265,15 +321,6 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
             </span>
             <span className="mini-chart mini-chart-orange" aria-hidden="true"><i /><i /><i /><i /><i /></span>
           </button>
-          <button type="button" className="stat-card" onClick={() => resetFilters()}>
-            <span className="stat-icon stat-icon-blue" aria-hidden="true">▦</span>
-            <span className="stat-copy">
-              <span>Departments</span>
-              <strong>{departments.length}</strong>
-              <small>Across the company</small>
-            </span>
-            <span className="mini-bars" aria-hidden="true"><i /><i /><i /><i /><i /></span>
-          </button>
         </div>
 
         <div className="filter-card">
@@ -310,9 +357,6 @@ export default function EmployeeList({ globalSearch, onGlobalSearchChange }: Emp
                 <option>On Leave</option>
               </select>
             </label>
-            <button type="button" className="search-button tooltip" data-tooltip="Search Employees" onClick={() => setPage(1)}>
-              <Search size={16} aria-hidden="true" /> Search
-            </button>
             <button type="button" className="reset-button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
           </div>
           {(departmentFilter || designationFilter || statusFilter) && (

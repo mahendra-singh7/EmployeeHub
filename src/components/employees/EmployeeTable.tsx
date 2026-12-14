@@ -1,5 +1,5 @@
 import type { Employee } from '../../types/employee'
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Eye, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Upload, Eye, Pencil, Trash2 } from 'lucide-react'
 
 export type EmployeeSortKey = 'name' | 'id' | 'department' | 'designation' | 'status' | 'joiningDate'
 
@@ -201,7 +201,10 @@ export default function EmployeeTable({
             <option value="inactive">Mark Inactive</option>
             <option value="delete">Delete Selected</option>
           </select>
-          <button type="button" className="export-button tooltip" data-tooltip="Export Employees" onClick={onExport}><Download size={15} /> Export</button>
+          <button type="button" className="export-button tooltip" data-tooltip="Export employees as CSV" aria-label="Export employees as CSV" onClick={onExport}>
+            <Upload size={15} strokeWidth={2} />
+            Export
+          </button>
         </div>
         <div className="pagination">
           <button type="button" onClick={() => onPageChange(page - 1)} disabled={page === 1} aria-label="Previous page">‹</button>
